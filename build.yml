@@ -1,0 +1,43 @@
+name: Build Choir Stage
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find project
+        run: |
+          find . -maxdepth 3 -name CMakeLists.txt -not -path "./build/*"
+          ROOT=$(dirname "$(find . -maxdepth 3 -name CMakeLists.txt -not -path './build/*' | head -1)")
+          echo "Project folder: $ROOT"
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: cmake -S "$ROOT" -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect plugin
+        run: |
+          echo "Found VST3 files:"
+          find build -iname "*.vst3"
+          mkdir -p out
+          find build -iname "*.vst3" -prune -exec cp -r {} out/ \;
+          ls -R out | head -50
+          test -n "$(ls -A out)"
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChoirStage-VST3-Windows
+          path: out/
+          if-no-files-found: error
