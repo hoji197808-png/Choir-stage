@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -385,6 +386,7 @@ public:
                 const float pl = G.pdL.read (std::max (3.0f, G.pdS));
                 const float pr = G.pdR.read (std::max (3.0f, G.pdS));
 
+                lvlAcc[(size_t) g] += (pl * pl + pr * pr) * G.distGain * G.distGain;
                 dirL += pl * G.distGain;
                 dirR += pr * G.distGain;
                 sendL += pl * G.send;
@@ -406,8 +408,18 @@ public:
             leadL[i] = lp * leadPanL + lrl * wet;
             leadR[i] = lp * leadPanR + lrr * wet;
         }
-        (void) 0;
+        const float inv = 1.0f / (float) std::max (1, n);
+        for (int g = 0; g < kGroups; ++g)
+        {
+            const float r = std::sqrt (lvlAcc[(size_t) g] * inv * 0.5f);
+            lvlAcc[(size_t) g] = 0.0f;
+            levelSm[(size_t) g] += (r - levelSm[(size_t) g]) * 0.3f;
+            groupLevel[(size_t) g].store (levelSm[(size_t) g]);
+        }
     }
+
+    // уровни групп (для анимации сцены), читаются из потока интерфейса
+    std::array<std::atomic<float>, kGroups> groupLevel {};
 
     // совместимость со старым тестом: только хор
     void process (const float* in, float* outL, float* outR, int n)
@@ -599,6 +611,7 @@ private:
     DelayLine delay;
     Reverb reverb, leadReverb;
     std::vector<float> tmpL, tmpR;
+    std::array<float, kGroups> lvlAcc {}, levelSm {};
     std::array<Group, kGroups> groups;
     std::array<Voice, kGroups * kMaxVoices> voices;
 };

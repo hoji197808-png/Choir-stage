@@ -142,6 +142,10 @@ void ChoirStageProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             l[i] = (leadL[(size_t) i] * dryG + wetL[(size_t) i] * wetG) * outGain;
             r[i] = (leadR[(size_t) i] * dryG + wetR[(size_t) i] * wetG) * outGain;
         }
+        float eL = 0.0f, eR = 0.0f;
+        for (int i = 0; i < n; ++i) { eL += l[i] * l[i]; eR += r[i] * r[i]; }
+        meterL.store (std::sqrt (eL / (float) n));
+        meterR.store (std::sqrt (eR / (float) n));
     }
 }
 

@@ -2,10 +2,29 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
-// Сцена: четыре группы хора, которые можно двигать мышью / пальцем.
-//   влево-вправо  -> панорама
-//   вперёд-назад  -> дальность (громкость, "воздух", предзадержка, доля реверберации)
-//   колесо мыши   -> громкость группы;  двойной клик -> вернуть группу на место
+// Логотип: золотая надпись со свечением, с неё слетают частицы
+class LogoComponent : public juce::Component, private juce::Timer
+{
+public:
+    LogoComponent() { startTimerHz (30); }
+    ~LogoComponent() override { stopTimer(); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    struct P { float x, y, vx, vy; int life, max; float r; };
+    void timerCallback() override;
+    juce::Image base, sprite;
+    std::vector<juce::Point<float>> pts;
+    std::vector<P> parts;
+    juce::Random rnd;
+    float flicker = 1.0f;
+    double t0 = juce::Time::getMillisecondCounterHiRes();
+};
+
+// Сцена (ночной собор): четыре группы хора, певец и микрофон двигаются мышью / пальцем.
+//   влево-вправо -> панорама;  вперёд-назад -> дальность (громкость, "воздух", предзадержка, реверберация)
+//   колесо мыши -> громкость группы;  двойной клик -> вернуть группу на место;  тап по певцу -> LEAD вкл/выкл
 class StageComponent : public juce::Component, private juce::Timer
 {
 public:
@@ -17,31 +36,38 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; }
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     static juce::Colour groupColour (int g);
 
 private:
-    struct Geo { juce::Point<float> base; float scale; juce::Rectangle<float> hit; };
-    Geo geometry (int g) const;
-    int hitTest (juce::Point<float> p) const;
-    void setPosition (int g, float x, float y);
-    void timerCallback() override { repaint(); }
-    void drawFigure (juce::Graphics&, float cx, float baseY, float w, float h, juce::Colour, float alpha) const;
+    struct Geo { float px, py, sc, w, h; };
+    enum class Drag { none, group, lead, mic };
+
+    float param (const juce::String& id) const { return *proc.apvts.getRawParameterValue (id); }
+    void setParam (const juce::String& id, float v);
+    Geo geo (int g) const;
+    Geo leadGeo() const;
+    Geo micGeo() const;
+    static int rowsOf (int n) { return n >= 5 ? 3 : (n >= 2 ? 2 : 1); }
+    struct FigBase { float cx, by; int row, k; };
+    FigBase figBase (int idx, const Geo&) const;
+    int hit (juce::Point<float> p) const;
+    float groupDist (int g) const;
+    float leadDist() const;
+    juce::Point<float> toLogical (juce::Point<float> p) const;
+    void toggleLead();
+    void figure (juce::Graphics&, float cx, float by, float w, float h, juce::Colour, float a, int seed) const;
+    void timerCallback() override;
 
     ChoirStageProcessor& proc;
-    juce::Rectangle<float> floorRect() const;
-    int dragging = -1, hover = -1;
-    enum class Drag { none, group, lead, mic };
     Drag dragMode = Drag::none;
+    int dragging = -1, hover = -1;
     bool leadMoved = false;
-    float param (const char* id) const { return *proc.apvts.getRawParameterValue (id); }
-    void setParam (const char* id, float v);
-    float leadScale() const { return 1.0f - 0.5f * param ("leady"); }
-    juce::Point<float> micPos() const;
-    juce::Rectangle<float> leadRect() const;
-    void toggleLead();
+    juce::Point<float> leadStart;
+    float lev[4] = { 0, 0, 0, 0 }, met[2] = { 0, 0 };
 };
 
 class ChoirLookAndFeel : public juce::LookAndFeel_V4
@@ -74,6 +100,7 @@ private:
 
     ChoirStageProcessor& proc;
     ChoirLookAndFeel laf;
+    LogoComponent logo;
     StageComponent stage;
     Knob kVoices, kVariety, kHMix, kSpread, kVibrato, kRev, kSize, kMix, kOut;
 

@@ -41,6 +41,10 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    // для анимации сцены
+    float getGroupLevel (int g) const { return engine.groupLevel[(size_t) g].load(); }
+    std::atomic<float> meterL { 0.0f }, meterR { 0.0f };
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     static constexpr float defaultX[choir::kGroups] = { -0.74f, -0.25f, 0.25f, 0.74f };
     static constexpr float defaultY[choir::kGroups] = { 0.2f, 0.28f, 0.28f, 0.2f };
